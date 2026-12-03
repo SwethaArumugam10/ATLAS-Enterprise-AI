@@ -270,8 +270,8 @@ This repository's intended deployment pattern uses **GitHub Actions + Amazon ECR
 
 1. **ECR:** Create a private repository named `atlas-enterprise-ai` (or choose your own name).
 2. **EC2:** Launch a Linux instance with Docker, AWS CLI, and a GitHub Actions self-hosted runner. Restrict network access and protect the runner.
-3. **EC2 IAM role:** Grant the permissions required to pull ECR images and invoke the application services (Bedrock and the specific S3 bucket). Avoid permanent access keys on the instance.
-4. **GitHub IAM role:** Configure GitHub Actions OIDC for temporary credentials, with permissions to push to the target ECR repository and a trust policy restricted to your repository/branch.
+3. **EC2 IAM role:** Attach an instance profile with permissions to pull from the target ECR repository and invoke the application services (Bedrock and the specific S3 bucket). The application container uses this role for AWS access; configure the instance/container network so the container can reach IMDSv2 (metadata response hop limit of at least 2). Avoid permanent access keys on the instance.
+4. **GitHub IAM role:** Configure the GitHub OIDC identity provider (`token.actions.githubusercontent.com`) and a role with ECR push permissions. Restrict its trust policy to this repository's `production` GitHub Environment subject. Since both delivery and deployment jobs use that environment, set its deployment branch policy to `main`. The build job assumes this role with short-lived OIDC credentials.
 5. **Runtime configuration:** Store the application environment securely on EC2 (for a basic demo, `/opt/atlas/.env` with restrictive permissions; prefer a managed secret store in production).
 
 ### GitHub Actions configuration
@@ -290,6 +290,7 @@ Add this repository **Secret**:
 | `AWS_ROLE_ARN` | ARN of the AWS IAM role assumed by GitHub Actions using OIDC |
 
 **Important:** `ECR_REPOSITORY_NAME` is just the name, **not** the full ECR URI. The ECR login action provides the registry URL.
+`AWS_ROLE_ARN` must be the GitHub OIDC role described above. Do not configure `AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` for this workflow; the EC2 runner uses its instance profile to pull and run the image.
 
 The deployment workflow should:
 
